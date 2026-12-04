@@ -57,18 +57,37 @@ if (lignes.length) {
 const total = lignes.reduce((t, l) => t + Number(l.montant), 0);
 console.log(`\n${lignes.length} ligne(s), ${f(total)} F`);
 
-for (const [cle, titre] of [
-  ['introuvables', 'IDENTIFIANTS INTROUVABLES'],
-  ['lignesInvalides', 'LIGNES INVALIDES'],
-  ['ambigus', 'IDENTIFIANTS AMBIGUS'],
-  ['dejaCredites', 'DEJA CREDITES POUR CETTE PERIODE'],
-]) {
-  const v = apercu[cle];
-  if (Array.isArray(v) && v.length) {
-    console.log(`\n${titre} (${v.length}) :`);
-    for (const x of v) console.log(`  ${JSON.stringify(x)}`);
+// Les rejets arrivent dans `notFound`, groupes par `motif` — j'avais
+// d'abord cherche des cles `introuvables` / `ambigus` / `dejaCredites`
+// qui n'existent nulle part : le script annoncait « 57 lignes » sur un
+// fichier de 105 sans dire un mot des 48 autres. Un agent non paye
+// doit se voir, c'est tout l'interet de l'apercu.
+const MOTIFS = {
+  client_introuvable: 'IDENTIFIANTS INTROUVABLES',
+  nom_ambigu: 'IDENTIFIANTS AMBIGUS — plusieurs clients portent ce nom',
+  deja_credite_ce_mois: 'DEJA CREDITES POUR CETTE PERIODE',
+  montant_invalide: 'MONTANTS INVALIDES',
+};
+const rejets = apercu.notFound ?? [];
+const parMotif = new Map();
+for (const r of rejets) {
+  if (!parMotif.has(r.motif)) parMotif.set(r.motif, []);
+  parMotif.get(r.motif).push(r);
+}
+for (const [motif, liste] of parMotif) {
+  const perdu = liste.reduce((t, x) => t + Number(x.montant ?? 0), 0);
+  console.log(`\n${MOTIFS[motif] ?? motif.toUpperCase()} (${liste.length}, ${f(perdu)} F) :`);
+  for (const x of liste) {
+    console.log(`  ${String(x.identifiant).slice(0, 40).padEnd(41)} ${x.montant === null ? '—' : f(x.montant).padStart(9)}`);
   }
 }
+if (Array.isArray(apercu.lignesInvalides) && apercu.lignesInvalides.length) {
+  console.log(`\nLIGNES INVALIDES (${apercu.lignesInvalides.length}) :`);
+  for (const x of apercu.lignesInvalides) console.log(`  ${JSON.stringify(x)}`);
+}
+
+console.log(`\nRECAPITULATIF : ${lignes.length} a crediter, ${rejets.length} rejetee(s)`
+  + `${apercu.lignesInvalides?.length ? `, ${apercu.lignesInvalides.length} ligne(s) illisible(s)` : ''}`);
 
 if (!executer) {
   console.log('\nApercu seulement. Rien n’a été écrit. Relancez avec --executer pour créditer.');
