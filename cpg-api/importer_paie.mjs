@@ -67,6 +67,9 @@ const MOTIFS = {
   nom_ambigu: 'IDENTIFIANTS AMBIGUS — plusieurs clients portent ce nom',
   deja_credite_ce_mois: 'DEJA CREDITES POUR CETTE PERIODE',
   montant_invalide: 'MONTANTS INVALIDES',
+  fiche_supprime: 'FICHES SUPPRIMEES — le numero designe un compte retire du service',
+  fiche_ferme: 'FICHES FERMEES — le numero designe un compte ferme',
+  fiche_suspendu: 'FICHES SUSPENDUES — le numero designe un compte suspendu',
 };
 const rejets = apercu.notFound ?? [];
 const parMotif = new Map();

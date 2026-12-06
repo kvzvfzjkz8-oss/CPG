@@ -48,23 +48,42 @@ import { parseSalaryCsv } from '../utils/csvParser.js';
  */
 async function findClientByIdentifier(run, identifiant) {
   const { rows } = await run(
-    `SELECT u.id AS user_id, u.full_name, a.id AS account_id
+    `SELECT u.id AS user_id, u.full_name, u.status::text AS statut, a.id AS account_id
      FROM users u
      JOIN accounts a ON a.user_id = u.id
      WHERE u.role = 'client' AND (u.phone = $1 OR u.client_number = $1)
      LIMIT 1`,
     [identifiant]
   );
-  if (rows[0]) return { match: rows[0], ambiguous: false };
+  if (rows[0]) {
+    // Un numéro désigne UNE fiche, sans ambiguïté possible. Si l'agence
+    // l'a fermée ou supprimée, on le dit au lieu de verser un salaire
+    // sur un compte retiré du service : l'employeur tient une liste qui
+    // n'a pas suivi, et c'est à l'agence de trancher, pas au script.
+    if (rows[0].statut !== 'actif') {
+      return { match: null, ambiguous: false, inactif: rows[0].statut };
+    }
+    return { match: rows[0], ambiguous: false };
+  }
 
   const looksLikePhoneOrNumber = /^\+?\d/.test(identifiant) || /^CPG-/i.test(identifiant);
   if (looksLikePhoneOrNumber) return { match: null, ambiguous: false };
 
+  // Les fiches fermées ou supprimées ne concourent pas au rapprochement
+  // par nom.
+  //
+  // 04/12/2026 : sans cette condition, le salaire de ROGUE Eric
+  // (564 501 F) partait en « nom ambigu ». Il a deux fiches au même nom
+  // — la vivante, et un doublon créé deux jours plus tard que l'agence
+  // avait déjà marqué `supprime`. Deux fiches dont une supprimée, ce
+  // n'est pas une ambiguïté : c'est un doublon DÉJÀ tranché. Le refuser
+  // revenait à redemander à l'agence une décision qu'elle avait prise.
   const { rows: byName } = await run(
     `SELECT u.id AS user_id, u.full_name, a.id AS account_id
      FROM users u
      JOIN accounts a ON a.user_id = u.id
-     WHERE u.role = 'client' AND lower(u.full_name) = lower($1)`,
+     WHERE u.role = 'client' AND u.status = 'actif'
+       AND lower(u.full_name) = lower($1)`,
     [identifiant]
   );
   if (byName.length === 1) return { match: byName[0], ambiguous: false };
@@ -98,10 +117,14 @@ async function resolveSalaryLines(run, { entries, employeur, periode }) {
       continue;
     }
 
-    const { match, ambiguous } = await findClientByIdentifier(run, identifiant);
+    const { match, ambiguous, inactif } = await findClientByIdentifier(run, identifiant);
 
     if (ambiguous) {
       notFound.push({ identifiant, montant, motif: 'nom_ambigu' });
+      continue;
+    }
+    if (inactif) {
+      notFound.push({ identifiant, montant, motif: `fiche_${inactif}` });
       continue;
     }
     if (!match) {
