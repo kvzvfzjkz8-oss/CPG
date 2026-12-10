@@ -86,7 +86,12 @@ export default function PunctualWithdrawalView() {
   const [erreur, setErreur] = useState('');
   const [confirme, setConfirme] = useState(null);
 
-  const estFrais = operation !== 'retrait';
+  // « Le montant vient du barème, pas de la saisie » — vrai pour les
+  // frais de tenue et les agios SEULEMENT. Écrit « tout sauf le retrait »,
+  // ce drapeau englobait aussi le versement, ajouté après coup : l'écran
+  // basculait alors dans la logique des frais et le champ Montant à verser
+  // n'apparaissait jamais. Le versement saisit son montant, comme le retrait.
+  const estFrais = operation === 'frais_tenue' || operation === 'agios';
 
   useEffect(() => {
     fetchCaissieresPourRetrait()
@@ -184,7 +189,9 @@ export default function PunctualWithdrawalView() {
                 {formatFCFA(confirme.montant)} F sur le compte de {confirme.client} —{' '}
                 {confirme.estFrais
                   ? `${confirme.nature === 'agios' ? 'agios' : 'frais de tenue'} du mois ${confirme.periode}`
-                  : confirme.destination === 'cpg' ? 'récupération par CPG' : 'remise au client au guichet'}
+                  : confirme.estVersement
+                    ? 'versement sur le solde, que le client pourra retirer au guichet'
+                    : confirme.destination === 'cpg' ? 'récupération par CPG' : 'remise au client au guichet'}
                 .
                 <br />
                 <strong>Rien n'est prélevé tant que le directeur n'a pas validé.</strong>
