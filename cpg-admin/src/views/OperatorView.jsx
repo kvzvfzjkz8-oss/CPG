@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Inbox, ShieldCheck, MessageCircle, Check, X, Eye, Filter, Send, CalendarClock, Gavel, Plus, Wallet,
-  AlertTriangle, Phone, Pencil, PlayCircle, HandCoins, RefreshCw, SlidersHorizontal,
+  AlertTriangle, Phone, Pencil, PlayCircle, HandCoins, RefreshCw, SlidersHorizontal, FolderSearch,
 } from 'lucide-react';
 import { colors, fonts, formatFCFA } from '../theme';
 import { Card, Badge, Tabs, SectionTitle } from '../components/UI';
@@ -17,6 +17,7 @@ import {
 import OperationsView from './OperationsView';
 import PunctualWithdrawalView from './PunctualWithdrawalView';
 import CreditManagementView from './CreditManagementView';
+import ClientCreditsView from './ClientCreditsView';
 import { CreditsEnCoursPanel } from '../components/ClientsCredits';
 
 export default function OperatorView() {
@@ -59,6 +60,7 @@ export default function OperatorView() {
           { key: 'prelevements', label: 'Prélèvements du mois', icon: Wallet },
           { key: 'echeances-retard', label: 'Échéances en retard', icon: AlertTriangle, badge: overdueCount },
           { key: 'credits-actifs', label: 'Crédits en cours', icon: Wallet },
+          { key: 'credits-client', label: 'Crédits du client', icon: FolderSearch },
           // Gestion des credits : l'operateur y donne son accord sur
           // les demandes du gestionnaire. L'ecran existait pour le
           // gestionnaire et le directeur, pas pour lui — il avait le
@@ -80,6 +82,7 @@ export default function OperatorView() {
         fetchOverdueInstallments().then((list) => setOverdueCount(list.length)).catch(() => {});
       }} />}
       {tab === 'credits-actifs' && <CreditsEnCoursPanel />}
+      {tab === 'credits-client' && <ClientCreditsView />}
       {tab === 'gestion-credits' && <CreditManagementView role="operateur" />}
       {tab === 'double-validation' && <DoubleValidation />}
       {tab === 'verification' && <ClientVerification />}

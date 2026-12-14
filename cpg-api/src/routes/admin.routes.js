@@ -150,6 +150,114 @@ router.get(
 );
 
 /** GET /admin/credits/:id — dossier complet avec pièces justificatives et échéancier */
+/**
+ * ─────────────────────────────────────────────────────────────────
+ *  TOUS LES CRÉDITS D'UN CLIENT — passés et présents
+ * ─────────────────────────────────────────────────────────────────
+ *
+ * L'opérateur, le gestionnaire et le directeur veulent pouvoir prendre
+ * un client et voir d'un coup tout son parcours de crédit : ce qui est
+ * soldé, ce qui court, ce qui a été refusé. La liste /credits est
+ * filtrée par STATUT et ordonnée par nom — elle répond à « qui a un
+ * dossier dans tel état », pas à « que doit, qu'a remboursé telle
+ * personne ». D'où ces deux routes dédiées, en lecture seule, ouvertes
+ * aux trois rôles par `demandes.lire`.
+ *
+ *   GET /admin/credits-client/rechercher?q=…   → de quoi choisir un client
+ *   GET /admin/credits-client?clientId=…        → son historique complet
+ */
+router.get(
+  '/credits-client/rechercher',
+  requirePermission('demandes.lire'),
+  async (req, res, next) => {
+    try {
+      const q = String(req.query.q ?? '').trim();
+      if (q.length < 2) return res.json({ resultats: [] });
+      const { rows } = await query(
+        `SELECT u.id, btrim(u.full_name) AS nom, u.client_number, u.employer, u.phone,
+                (u.full_name ILIKE $1 OR u.client_number ILIKE $1) AS exact,
+                (SELECT count(*) FROM credit_requests c WHERE c.user_id = u.id)::int AS credits
+         FROM users u
+         WHERE u.role = 'client'
+           AND u.status <> 'supprime'
+           AND (
+             u.full_name ILIKE $1
+             OR u.client_number ILIKE $1
+             OR u.phone ILIKE $1
+             OR word_similarity(unaccent($2), unaccent(u.full_name)) > 0.4
+           )
+         ORDER BY exact DESC, word_similarity(unaccent($2), unaccent(u.full_name)) DESC, u.full_name
+         LIMIT 10`,
+        [`%${q}%`, q]
+      );
+      res.json({ resultats: rows });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  '/credits-client',
+  requirePermission('demandes.lire'),
+  async (req, res, next) => {
+    try {
+      const clientId = String(req.query.clientId ?? '').trim();
+      if (!/^[0-9a-f-]{36}$/i.test(clientId)) {
+        throw new ApiError(422, 'clientId invalide.');
+      }
+
+      const { rows: cli } = await query(
+        `SELECT u.id, btrim(u.full_name) AS nom, u.client_number, u.employer,
+                u.job_title, u.phone, u.status::text AS statut,
+                COALESCE(b.balance, 0)::bigint AS solde
+         FROM users u
+         JOIN accounts a ON a.user_id = u.id
+         LEFT JOIN account_balances b ON b.account_id = a.id
+         WHERE u.id = $1 AND u.role = 'client'`,
+        [clientId]
+      );
+      if (!cli[0]) throw new ApiError(404, 'Client introuvable.');
+
+      const { rows: credits } = await query(
+        `SELECT c.id, c.reference, c.status::text AS statut,
+                c.amount::bigint AS montant,
+                c.duration_months AS mois, c.monthly_rate AS taux,
+                c.monthly_payment::bigint AS mensualite, c.purpose AS objet,
+                to_char(c.created_at, 'YYYY-MM-DD') AS demande_le,
+                to_char(c.approved_at, 'YYYY-MM-DD') AS approuve_le,
+                to_char(c.rejected_at, 'YYYY-MM-DD') AS rejete_le,
+                c.rejection_reason AS motif_rejet,
+                p.name AS produit,
+                (SELECT count(*) FROM installments i WHERE i.credit_id = c.id)::int AS ech_total,
+                (SELECT count(*) FROM installments i WHERE i.credit_id = c.id AND i.status = 'payee')::int AS ech_payees,
+                (SELECT count(*) FROM installments i WHERE i.credit_id = c.id AND i.status = 'en_retard')::int AS ech_retard,
+                (SELECT COALESCE(sum(i.amount), 0) FROM installments i WHERE i.credit_id = c.id AND i.status = 'payee')::bigint AS rembourse,
+                (SELECT COALESCE(sum(i.amount), 0) FROM installments i WHERE i.credit_id = c.id AND i.status <> 'payee')::bigint AS reste,
+                COALESCE((
+                  SELECT json_agg(json_build_object(
+                           'sequence', i.sequence,
+                           'statut', i.status::text,
+                           'montant', i.amount::bigint,
+                           'echeance', to_char(i.due_date, 'YYYY-MM-DD')
+                         ) ORDER BY i.sequence)
+                  FROM installments i WHERE i.credit_id = c.id
+                ), '[]'::json) AS echeances
+         FROM credit_requests c
+         LEFT JOIN product_versions pv ON pv.id = c.product_version_id
+         LEFT JOIN credit_products p ON p.id = pv.product_id
+         WHERE c.user_id = $1
+         ORDER BY c.created_at DESC`,
+        [clientId]
+      );
+
+      res.json({ client: cli[0], credits });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 router.get('/credits/:id', requirePermission('demandes.lire'), async (req, res, next) => {
   try {
     const { rows } = await query(

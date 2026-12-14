@@ -600,6 +600,24 @@ export async function fetchMesOperationsPonctuelles({ statut } = {}) {
 }
 
 /**
+ * Recherche un client pour consulter ses crédits — ouverte à
+ * l'opérateur, au gestionnaire et au directeur (permission demandes.lire).
+ */
+export async function rechercherClientsPourCredits(q) {
+  const t = String(q ?? '').trim();
+  if (t.length < 2) return { resultats: [] };
+  return apiRequest(`/v1/admin/credits-client/rechercher?q=${encodeURIComponent(t)}`);
+}
+
+/**
+ * Tous les crédits d'un client — passés et présents — avec leur
+ * échéancier. Lecture seule, pour les trois rôles du back-office.
+ */
+export async function fetchCreditsDuClient(clientId) {
+  return apiRequest(`/v1/admin/credits-client?clientId=${encodeURIComponent(clientId)}`);
+}
+
+/**
  * Rattrapage d'un frais de tenue ou d'agios oublié par le prélèvement
  * automatique du 25, sur un client et un mois précis.
  *
