@@ -883,6 +883,14 @@ export async function fetchAllSessions({ limite = 100 } = {}) {
               WHERE c.commission_session_id = s.id
                 AND c.commission_decision_by IS NOT NULL
                 AND c.status <> 'rejete')::int AS credits_valides,
+            -- Le montant total REELLEMENT validé en séance : la somme des
+            -- montants retenus (c.amount, eventuellement ajusté en séance)
+            -- des dossiers tranchés favorablement. C'est l'enveloppe que
+            -- la commission a engagée ce jour-là.
+            (SELECT COALESCE(SUM(c.amount), 0) FROM credit_requests c
+              WHERE c.commission_session_id = s.id
+                AND c.commission_decision_by IS NOT NULL
+                AND c.status <> 'rejete')::bigint AS montant_valide,
             (SELECT count(*) FROM credit_requests c
               WHERE c.commission_session_id = s.id
                 AND c.commission_decision_by IS NOT NULL

@@ -121,9 +121,17 @@ function ListeSeances({ seances, onOuvrir }) {
                 )}
               </div>
             </div>
-            <span style={{ fontSize: 11, color: colors.forestLight, fontWeight: 600, fontFamily: fonts.body }}>
-              Voir le détail
-            </span>
+            <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+              <div style={{ fontSize: 10, color: colors.muted, fontFamily: fonts.body }}>
+                montant validé
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700, fontFamily: fonts.mono, color: colors.forest }}>
+                {formatFCFA(s.montant_valide ?? 0)} F
+              </div>
+              <span style={{ fontSize: 11, color: colors.forestLight, fontWeight: 600, fontFamily: fonts.body }}>
+                Voir le détail
+              </span>
+            </div>
           </div>
         );
       })}

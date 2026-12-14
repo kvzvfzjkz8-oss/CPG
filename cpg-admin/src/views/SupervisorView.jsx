@@ -2992,18 +2992,43 @@ function PendingAdjustments() {
         <div key={d.id} style={{ borderBottom: `1px solid ${colors.line}` }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '14px 20px', opacity: busyId === d.id ? 0.5 : 1 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: colors.ink, fontFamily: fonts.body }}>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: colors.ink, fontFamily: fonts.body }}>
+                {d.client ?? '—'}
+                <span style={{ fontWeight: 400, fontSize: 11, color: colors.muted, fontFamily: fonts.mono }}>
+                  {'  '}{d.clientNumber}{d.employeur ? ` · ${d.employeur}` : ''}
+                </span>
+              </p>
+              <p style={{ margin: '3px 0 0', fontSize: 11.5, color: colors.ink, fontFamily: fonts.body }}>
                 {d.creditReference} · Échéance n°{d.sequence}
+                <span style={{ fontFamily: fonts.mono }}>{'  '}{formatFCFA(d.amount)} F</span>
+                {d.echeanceStatut === 'en_retard' && (
+                  <span style={{ color: colors.danger }}>{'  '}· en retard</span>
+                )}
               </p>
               <p style={{ margin: '3px 0 0', fontSize: 11, color: colors.muted, fontFamily: fonts.body }}>
-                Proposé par {d.demandeur} · {d.motif}
+                Proposé par {d.demandeur} · motif : {d.motif}
+              </p>
+              <p style={{ margin: '3px 0 0', fontSize: 11, fontFamily: fonts.body }}>
+                Solde actuel du compte :{' '}
+                <span style={{
+                  fontFamily: fonts.mono, fontWeight: 600,
+                  color: Number(d.soldeActuel) < 0 ? colors.danger : colors.forest,
+                }}>
+                  {formatFCFA(d.soldeActuel)} F
+                </span>
               </p>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <p style={{ margin: 0, fontSize: 11, color: colors.muted, fontFamily: fonts.body, textDecoration: 'line-through' }}>
+              <p style={{ margin: 0, fontSize: 10, color: colors.muted, fontFamily: fonts.body }}>
+                ancienne date
+              </p>
+              <p style={{ margin: '1px 0 0', fontSize: 11, color: colors.muted, fontFamily: fonts.body, textDecoration: 'line-through' }}>
                 {new Date(d.dateActuelle).toLocaleDateString('fr-FR')}
               </p>
-              <p style={{ margin: '2px 0 0', fontSize: 13, fontWeight: 600, color: colors.forestLight, fontFamily: fonts.mono }}>
+              <p style={{ margin: '4px 0 0', fontSize: 10, color: colors.muted, fontFamily: fonts.body }}>
+                nouvelle date
+              </p>
+              <p style={{ margin: '1px 0 0', fontSize: 13, fontWeight: 600, color: colors.forestLight, fontFamily: fonts.mono }}>
                 → {new Date(d.nouvelleDate).toLocaleDateString('fr-FR')}
               </p>
             </div>

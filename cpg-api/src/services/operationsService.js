@@ -1691,14 +1691,26 @@ export async function proposeInstallmentAdjustment({ installmentId, nouvelleDate
 
 /** Demandes de correction d'échéance en attente d'arbitrage du directeur. */
 export async function fetchPendingInstallmentAdjustments() {
+  // Le directeur arbitre sans avoir le dossier sous les yeux : il lui
+  // faut, en plus de la date proposee, de quoi juger — QUI est le
+  // client, l'ancienne et la nouvelle date, le motif, et le SOLDE
+  // actuel du compte (une correction de date sur un compte deja
+  // debiteur n'a pas le meme sens que sur un compte approvisionne).
   const { rows } = await query(
     `SELECT r.id, r.nouvelle_date AS "nouvelleDate", r.motif, r.requested_at AS "requestedAt",
-            i.sequence, i.due_date AS "dateActuelle", i.amount,
-            c.reference AS "creditReference",
+            i.sequence, i.due_date AS "dateActuelle", i.original_due_date AS "dateOrigine",
+            i.amount, i.status::text AS "echeanceStatut",
+            c.reference AS "creditReference", c.status::text AS "creditStatut",
+            cl.id AS "clientId", btrim(cl.full_name) AS client, cl.client_number AS "clientNumber",
+            COALESCE(cl.employer, '') AS employeur,
+            COALESCE(b.balance, 0)::bigint AS "soldeActuel",
             demandeur.full_name AS demandeur
      FROM installment_adjustment_requests r
      JOIN installments i ON i.id = r.installment_id
      JOIN credit_requests c ON c.id = i.credit_id
+     JOIN users cl ON cl.id = c.user_id
+     LEFT JOIN accounts a ON a.user_id = cl.id
+     LEFT JOIN account_balances b ON b.account_id = a.id
      JOIN users demandeur ON demandeur.id = r.requested_by
      WHERE r.status = 'en_attente'
      ORDER BY r.requested_at`
