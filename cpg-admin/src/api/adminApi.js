@@ -590,6 +590,16 @@ export async function demanderVersementPonctuel({ clientId, montant, motif }) {
 }
 
 /**
+ * Opérateur : l'historique de ses propres opérations ponctuelles —
+ * versements, retraits et rattrapages de frais — avec le sort de
+ * chacune (en attente, validée, rejetée). Filtre optionnel par statut.
+ */
+export async function fetchMesOperationsPonctuelles({ statut } = {}) {
+  const q = statut ? `?statut=${encodeURIComponent(statut)}` : '';
+  return apiRequest(`/v1/admin/operations/mes-ponctuelles${q}`);
+}
+
+/**
  * Rattrapage d'un frais de tenue ou d'agios oublié par le prélèvement
  * automatique du 25, sur un client et un mois précis.
  *

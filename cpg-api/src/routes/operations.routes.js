@@ -635,6 +635,56 @@ router.get(
 );
 
 /**
+ * GET /admin/operations/mes-ponctuelles — l'historique des opérations
+ * ponctuelles QUE L'OPÉRATEUR A LUI-MÊME DEMANDÉES : versement,
+ * retrait, et rattrapage de frais (tenue ou agios).
+ *
+ * Le pendant de /caisse/mes-operations pour la caissière, mais filtré
+ * sur `demandeur_id` au lieu de `caissier_id` : un rattrapage de frais
+ * « récupéré par CPG » n'a pas de caissière, et un versement non plus.
+ * Ce qui réunit ces lignes, c'est qui les a demandées.
+ *
+ * On montre le sort de chaque demande — en attente, validée, rejetée —
+ * et le motif de rejet s'il y en a un, pour que l'opérateur sache ce
+ * que le directeur a décidé sans avoir à le lui demander.
+ *
+ * Filtre optionnel ?statut=en_attente|validee|rejetee. Les plus
+ * récentes d'abord.
+ */
+router.get(
+  '/mes-ponctuelles',
+  requirePermission('operations.lire'),
+  async (req, res, next) => {
+    try {
+      const statut = String(req.query.statut ?? '').trim();
+      const statutsConnus = ['en_attente', 'validee', 'rejetee'];
+      const filtreStatut = statutsConnus.includes(statut) ? statut : null;
+
+      const { rows } = await query(
+        `SELECT co.id, co.type, co.montant, co.statut, co.motif, co.motif_rejet,
+                co.destination, co.nature_frais,
+                to_char(co.periode_frais, 'YYYY-MM') AS periode_frais,
+                co.demandee_le, co.decidee_le,
+                btrim(cl.full_name) AS client, cl.client_number,
+                btrim(dec.full_name) AS decide_par
+         FROM caisse_operations co
+         LEFT JOIN users cl  ON cl.id  = co.client_id
+         LEFT JOIN users dec ON dec.id = co.decidee_par
+         WHERE co.demandeur_id = $1
+           AND co.type IN ('versement_ponctuel', 'retrait_ponctuel', 'frais_ponctuel')
+           AND ($2::text IS NULL OR co.statut::text = $2)
+         ORDER BY co.demandee_le DESC
+         LIMIT 200`,
+        [req.user.id, filtreStatut]
+      );
+      res.json({ operations: rows });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
  * GET /admin/operations/clients/rechercher?q=... — aide à la saisie
  * manuelle d'une paie.
  *

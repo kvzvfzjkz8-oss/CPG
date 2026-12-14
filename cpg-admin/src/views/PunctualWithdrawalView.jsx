@@ -27,12 +27,14 @@ import React, { useState, useEffect } from 'react';
 import {
   PiggyBank,
   Search, AlertTriangle, Check, Building2, HandCoins, Receipt, Percent, Banknote,
+  History, Plus, Clock,
 } from 'lucide-react';
 import { colors, fonts, formatFCFA } from '../theme';
-import { Card, Badge, SectionTitle } from '../components/UI';
+import { Card, Badge, SectionTitle, Tabs } from '../components/UI';
 import {
   rechercherClientsPaie, fetchCaissieresPourRetrait, demanderRetraitPonctuel,
   apercuFraisPonctuel, demanderFraisPonctuel, demanderVersementPonctuel,
+  fetchMesOperationsPonctuelles,
 } from '../api/adminApi';
 
 const input = {
@@ -85,6 +87,10 @@ export default function PunctualWithdrawalView() {
   const [busy, setBusy] = useState(false);
   const [erreur, setErreur] = useState('');
   const [confirme, setConfirme] = useState(null);
+  const [vue, setVue] = useState('nouvelle');
+  const [historique, setHistorique] = useState(null);
+  const [histoBusy, setHistoBusy] = useState(false);
+  const [histoErreur, setHistoErreur] = useState('');
 
   // « Le montant vient du barème, pas de la saisie » — vrai pour les
   // frais de tenue et les agios SEULEMENT. Écrit « tout sauf le retrait »,
@@ -167,6 +173,22 @@ export default function PunctualWithdrawalView() {
     }
   };
 
+  // L'historique se (re)charge quand on ouvre l'onglet, et après
+  // chaque demande envoyée : l'opérateur voit aussitôt sa demande
+  // rejoindre la liste, en attente du directeur.
+  const chargerHistorique = React.useCallback(() => {
+    setHistoBusy(true);
+    setHistoErreur('');
+    fetchMesOperationsPonctuelles()
+      .then((r) => setHistorique(r.operations ?? []))
+      .catch((e) => setHistoErreur(e.message ?? 'Chargement impossible.'))
+      .finally(() => setHistoBusy(false));
+  }, []);
+
+  useEffect(() => {
+    if (vue === 'historique') chargerHistorique();
+  }, [vue, chargerHistorique]);
+
   const recommencer = () => {
     setConfirme(null); setClient(null); setRecherche('');
     setMontant(''); setMotif(''); setDestination('cpg'); setCaissierId('');
@@ -221,6 +243,23 @@ export default function PunctualWithdrawalView() {
     <div>
       <SectionTitle>Opération ponctuelle sur le compte d'un client</SectionTitle>
 
+      <Tabs
+        value={vue}
+        onChange={setVue}
+        options={[
+          { key: 'nouvelle', label: 'Nouvelle opération', icon: Plus },
+          { key: 'historique', label: 'Historique', icon: History },
+        ]}
+      />
+
+      {vue === 'historique' ? (
+        <HistoriquePonctuel
+          operations={historique}
+          busy={histoBusy}
+          erreur={histoErreur}
+          onRafraichir={chargerHistorique}
+        />
+      ) : (
       <Card style={{ padding: 20 }}>
         <p style={{ margin: '0 0 18px', fontSize: 12, color: colors.muted, fontFamily: fonts.body }}>
           Votre demande part au directeur :
@@ -505,6 +544,119 @@ export default function PunctualWithdrawalView() {
           </p>
         )}
       </Card>
+      )}
     </div>
+  );
+}
+
+/* ── Historique des opérations ponctuelles de l'opérateur ─────────── */
+const TYPE_PONCTUEL = {
+  versement_ponctuel: { t: 'Versement', i: PiggyBank, sens: '+' },
+  retrait_ponctuel:   { t: 'Retrait',   i: Banknote,  sens: '−' },
+  frais_ponctuel:     { t: 'Rattrapage de frais', i: Receipt, sens: '−' },
+};
+const STATUT_PONCTUEL = {
+  en_attente: { label: 'En attente', tone: 'gold' },
+  validee:    { label: 'Validée',    tone: 'neutral' },
+  rejetee:    { label: 'Rejetée',    tone: 'danger' },
+};
+
+function HistoriquePonctuel({ operations, busy, erreur, onRafraichir }) {
+  const dateFr = (d) => new Date(d).toLocaleDateString('fr-FR', {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+
+  return (
+    <Card style={{ padding: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+        <p style={{ margin: 0, fontSize: 12, color: colors.muted, fontFamily: fonts.body }}>
+          Vos demandes ponctuelles — versements, retraits et rattrapages de frais — et ce que le directeur en a décidé.
+        </p>
+        <button
+          type="button"
+          onClick={onRafraichir}
+          disabled={busy}
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, padding: '7px 12px', borderRadius: 9,
+            border: `1px solid ${colors.line}`, background: colors.card, cursor: busy ? 'default' : 'pointer',
+            fontSize: 11.5, fontFamily: fonts.body, color: colors.forestLight, whiteSpace: 'nowrap',
+          }}
+        >
+          <Clock size={13} /> {busy ? 'Chargement…' : 'Rafraîchir'}
+        </button>
+      </div>
+
+      {erreur && (
+        <div style={{
+          background: colors.dangerPale, border: `1px solid ${colors.danger}`, borderRadius: 10,
+          padding: '10px 14px', marginBottom: 14, fontSize: 12, color: colors.danger,
+          fontFamily: fonts.body, display: 'flex', gap: 8, alignItems: 'center',
+        }}>
+          <AlertTriangle size={15} style={{ flexShrink: 0 }} /> {erreur}
+        </div>
+      )}
+
+      {!erreur && operations && operations.length === 0 && (
+        <p style={{ margin: '8px 0', fontSize: 12.5, color: colors.muted, fontFamily: fonts.body }}>
+          Aucune opération ponctuelle pour l'instant.
+        </p>
+      )}
+
+      {!erreur && operations && operations.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {operations.map((o) => {
+            const t = TYPE_PONCTUEL[o.type] ?? { t: o.type, i: Receipt, sens: '' };
+            const st = STATUT_PONCTUEL[o.statut] ?? { label: o.statut, tone: 'neutral' };
+            const Icone = t.i;
+            return (
+              <div
+                key={o.id}
+                style={{
+                  display: 'flex', alignItems: 'flex-start', gap: 12, padding: '11px 13px',
+                  border: `1px solid ${colors.line}`, borderRadius: 10, background: colors.card,
+                }}
+              >
+                <Icone size={16} color={colors.muted} style={{ flexShrink: 0, marginTop: 2 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: colors.ink, fontFamily: fonts.body }}>
+                      {t.t}
+                      {o.type === 'frais_ponctuel' && o.nature_frais
+                        && ` — ${o.nature_frais === 'agios' ? 'agios' : 'frais de tenue'}`}
+                    </span>
+                    <span style={{ fontFamily: fonts.mono, fontSize: 12.5, color: colors.forest }}>
+                      {t.sens}{formatFCFA(o.montant)} F
+                    </span>
+                    <Badge tone={st.tone}>{st.label}</Badge>
+                  </div>
+                  <div style={{ fontSize: 11, color: colors.muted, fontFamily: fonts.body, marginTop: 3 }}>
+                    {o.client ?? '—'}
+                    {o.client_number ? <span style={{ fontFamily: fonts.mono }}>{'  '}{o.client_number}</span> : null}
+                    {o.type === 'frais_ponctuel' && o.periode_frais ? `  ·  mois ${o.periode_frais}` : ''}
+                    {o.type === 'retrait_ponctuel' && o.destination
+                      ? `  ·  ${o.destination === 'cpg' ? 'récupéré par CPG' : 'remis au client'}` : ''}
+                  </div>
+                  <div style={{ fontSize: 10.5, color: colors.muted, fontFamily: fonts.body, marginTop: 2 }}>
+                    Demandé le {dateFr(o.demandee_le)}
+                    {o.decidee_le ? `  ·  décidé le ${dateFr(o.decidee_le)}` : ''}
+                    {o.decide_par ? ` par ${o.decide_par}` : ''}
+                  </div>
+                  {o.motif && (
+                    <div style={{ fontSize: 10.5, color: colors.muted, fontFamily: fonts.body, marginTop: 2, fontStyle: 'italic' }}>
+                      Motif : « {o.motif} »
+                    </div>
+                  )}
+                  {o.statut === 'rejetee' && o.motif_rejet && (
+                    <div style={{ fontSize: 10.5, color: colors.danger, fontFamily: fonts.body, marginTop: 2 }}>
+                      Rejet : {o.motif_rejet}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Card>
   );
 }
